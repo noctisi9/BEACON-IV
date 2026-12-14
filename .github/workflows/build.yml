@@ -1,0 +1,56 @@
+name: Build Windows app
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  SCRCPY_VERSION: "5.1"
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate Windows runner (first run only)
+        shell: pwsh
+        run: |
+          if (-not (Test-Path windows)) {
+            flutter create --platforms=windows --project-name scrcpy_hub .
+          }
+          if (Test-Path windows/runner/main.cpp) {
+            (Get-Content windows/runner/main.cpp) -replace 'L"scrcpy_hub"', 'L"scrcpy"' | Set-Content windows/runner/main.cpp
+          }
+
+      - run: flutter pub get
+      - run: flutter build windows --release
+
+      - name: Bundle official scrcpy + adb
+        shell: pwsh
+        run: |
+          $out = "build/windows/x64/runner/Release"
+          $url = "https://github.com/Genymobile/scrcpy/releases/download/v$env:SCRCPY_VERSION/scrcpy-win64-v$env:SCRCPY_VERSION.zip"
+          Invoke-WebRequest $url -OutFile scrcpy.zip
+          Expand-Archive scrcpy.zip -DestinationPath scrcpy_tmp
+          $src = "scrcpy_tmp"
+          if (-not (Test-Path "scrcpy_tmp/scrcpy.exe")) {
+            $src = (Get-ChildItem scrcpy_tmp -Directory | Select-Object -First 1).FullName
+          }
+          New-Item -ItemType Directory "$out/scrcpy" -Force | Out-Null
+          Copy-Item "$src/*" "$out/scrcpy" -Recurse -Force
+
+      - name: Package
+        shell: pwsh
+        run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath scrcpy-windows.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scrcpy-windows
+          path: scrcpy-windows.zip
