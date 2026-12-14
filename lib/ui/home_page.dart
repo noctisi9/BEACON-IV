@@ -1,3 +1,4 @@
+﻿import 'dart:ui' show AppExitResponse;
 import 'package:flutter/material.dart';
 import '../app_state.dart';
 import '../models/device.dart';
@@ -150,9 +151,9 @@ class _HomePageState extends State<HomePage> {
         padding: EdgeInsets.all(32),
         child: Text(
           'No devices yet.\n\n'
-          '• Easiest: plug a phone in with USB once (USB debugging on) and press "Make wireless".\n'
-          '• Android 11+: Developer options > Wireless debugging > use "Pair (Android 11+)" above.\n'
-          '• Or press "Add device" and type the phone\'s IP address.',
+          'â€¢ Easiest: plug a phone in with USB once (USB debugging on) and press "Make wireless".\n'
+          'â€¢ Android 11+: Developer options > Wireless debugging > use "Pair (Android 11+)" above.\n'
+          'â€¢ Or press "Add device" and type the phone\'s IP address.',
           style: TextStyle(height: 1.5),
         ),
       );
