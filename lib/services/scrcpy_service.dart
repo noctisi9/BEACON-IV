@@ -6,6 +6,7 @@ class ScrcpyOptions {
   bool screenOff = false;
   bool noAudio = false;
   bool alwaysOnTop = false;
+  bool record = false;
 
   /// 0 = original resolution
   int maxSize = 0;
@@ -27,6 +28,7 @@ class ScrcpyService {
     required String serial,
     required String title,
     required ScrcpyOptions o,
+    String? recordPath,
     required void Function(int code, String err) onExit,
   }) async {
     final args = <String>[
@@ -37,6 +39,7 @@ class ScrcpyService {
       if (o.noAudio) '--no-audio',
       if (o.alwaysOnTop) '--always-on-top',
       if (o.maxSize > 0) '--max-size=${o.maxSize}',
+      if (recordPath != null) '--record=$recordPath',
     ];
     final p = await Process.start(exePath, args, workingDirectory: dir);
     _procs[key] = p;

@@ -73,16 +73,45 @@ class AdbService {
     return AdbResult(ok ? 0 : 1, r.out.trim());
   }
 
+  /// PNG bytes of the phone screen, or null on failure.
+  Future<List<int>?> screencap(String serial) async {
+    try {
+      final r = await Process.run(
+        adbPath,
+        ['-s', serial, 'exec-out', 'screencap', '-p'],
+        workingDirectory: dir,
+        stdoutEncoding: null,
+        stderrEncoding: null,
+      ).timeout(const Duration(seconds: 20));
+      if (r.exitCode != 0) return null;
+      final bytes = r.stdout as List<int>;
+      return bytes.length > 100 ? bytes : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static bool _isPrivate(String ip) =>
+      ip.startsWith('192.168.') ||
+      ip.startsWith('10.') ||
+      RegExp(r'^172\.(1[6-9]|2\d|3[01])\.').hasMatch(ip);
+
+  static String? _pickIp(String text, RegExp re) {
+    final all = re.allMatches(text).map((m) => m.group(1)!).toList();
+    if (all.isEmpty) return null;
+    return all.firstWhere(_isPrivate, orElse: () => all.first);
+  }
+
   /// Switches a USB-connected phone to TCP mode and returns its Wi-Fi IP.
   Future<String> enableWifi(String serial) async {
     var res = await run(['-s', serial, 'shell', 'ip', '-f', 'inet', 'addr', 'show', 'wlan0']);
-    var m = RegExp(r'inet (\d+\.\d+\.\d+\.\d+)').firstMatch(res.out);
-    if (m == null) {
+    var ip = _pickIp(res.out, RegExp(r'inet (\d+\.\d+\.\d+\.\d+)'));
+    if (ip == null) {
       // Phone may be the hotspot or use another interface name.
       res = await run(['-s', serial, 'shell', 'ip', 'route']);
-      m = RegExp(r'src (\d+\.\d+\.\d+\.\d+)').firstMatch(res.out);
+      ip = _pickIp(res.out, RegExp(r'src (\d+\.\d+\.\d+\.\d+)'));
     }
-    if (m == null) {
+    if (ip == null) {
       throw 'Could not read the phone\'s IP. Is Wi-Fi or hotspot on?';
     }
     final t = await run(['-s', serial, 'tcpip', '5555']);
@@ -90,6 +119,6 @@ class AdbService {
       throw t.out.trim().isEmpty ? 'adb tcpip failed' : t.out.trim();
     }
     await Future.delayed(const Duration(seconds: 2));
-    return m.group(1)!;
+    return ip;
   }
 }

@@ -1,7 +1,9 @@
-﻿import 'dart:ui' show AppExitResponse;
+import 'dart:ui' show AppExitResponse;
 import 'package:flutter/material.dart';
 import '../app_state.dart';
 import '../models/device.dart';
+import '../services/host_service.dart';
+import 'host_page.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -12,6 +14,7 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   final s = AppState();
+  final host = HostService();
   late final AppLifecycleListener _life;
 
   @override
@@ -21,81 +24,84 @@ class _HomePageState extends State<HomePage> {
       if (!mounted) return;
       final sm = ScaffoldMessenger.of(context);
       sm.hideCurrentSnackBar();
-      sm.showSnackBar(SnackBar(content: Text(m), duration: const Duration(seconds: 5)));
+      sm.showSnackBar(SnackBar(content: Text(m), duration: const Duration(seconds: 6)));
     };
     _life = AppLifecycleListener(onExitRequested: () async {
       s.shutdown();
+      await host.stop();
       return AppExitResponse.exit;
     });
     s.init();
+    host.init();
   }
 
   @override
   void dispose() {
     _life.dispose();
     s.shutdown();
+    host.stop();
     s.dispose();
+    host.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: s,
-      builder: (context, _) {
-        final usb = s.usbDevices;
-        return Scaffold(
-          appBar: AppBar(
-            title: const Text('scrcpy'),
-            actions: [
-              TextButton.icon(
-                onPressed: s.ready ? () => s.connectAll() : null,
-                icon: const Icon(Icons.wifi),
-                label: const Text('Connect all'),
-              ),
-              TextButton.icon(
-                onPressed: s.ready ? _pairDialog : null,
-                icon: const Icon(Icons.qr_code_2),
-                label: const Text('Pair (Android 11+)'),
-              ),
-              const SizedBox(width: 12),
-            ],
-          ),
-          floatingActionButton: FloatingActionButton.extended(
-            onPressed: s.ready ? () => _deviceDialog() : null,
-            icon: const Icon(Icons.add),
-            label: const Text('Add device'),
-          ),
-          body: Column(
-            children: [
-              if (!s.ready) _missingBanner(),
-              _optionsBar(),
-              const Divider(height: 1),
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
-                  children: [
-                    if (s.devices.isEmpty && usb.isEmpty) _emptyHint(),
-                    for (final d in s.devices) _deviceCard(d),
-                    if (usb.isNotEmpty) ...[
-                      const Padding(
-                        padding: EdgeInsets.fromLTRB(4, 16, 4, 8),
-                        child: Text('Plugged in via USB',
-                            style: TextStyle(fontWeight: FontWeight.bold)),
-                      ),
-                      for (final u in usb) _usbCard(u),
-                    ],
-                  ],
-                ),
-              ),
-            ],
-          ),
-        );
-      },
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Row(children: [
+            Image.asset('assets/icon_small.png', width: 28, height: 28,
+                errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+            const SizedBox(width: 10),
+            const Text('Beacon IV'),
+          ]),
+          bottom: const TabBar(tabs: [
+            Tab(icon: Icon(Icons.smartphone), text: 'Phones'),
+            Tab(icon: Icon(Icons.desktop_windows), text: 'This PC'),
+          ]),
+        ),
+        body: TabBarView(
+          children: [
+            ListenableBuilder(listenable: s, builder: (context, _) => _phonesTab()),
+            HostPage(host: host),
+          ],
+        ),
+      ),
     );
   }
 
-  // ---------- widgets ----------
+  // ---------- Phones tab ----------
+
+  Widget _phonesTab() {
+    final usb = s.usbDevices;
+    return Column(
+      children: [
+        if (!s.ready) _missingBanner(),
+        _actionBar(),
+        _optionsBar(),
+        const Divider(height: 1),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+            children: [
+              if (s.devices.isEmpty && usb.isEmpty) _emptyHint(),
+              for (final d in s.devices) _deviceCard(d),
+              if (usb.isNotEmpty) ...[
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(4, 16, 4, 8),
+                  child: Text('Plugged in via USB',
+                      style: TextStyle(fontWeight: FontWeight.bold)),
+                ),
+                for (final u in usb) _usbCard(u),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 
   Widget _missingBanner() => MaterialBanner(
         backgroundColor: Colors.red.shade900,
@@ -103,6 +109,36 @@ class _HomePageState extends State<HomePage> {
         content: Text(
             'scrcpy.exe / adb.exe not found in:\n${s.binDir}\nUse the build from GitHub Actions (it bundles them).'),
         actions: const [SizedBox.shrink()],
+      );
+
+  Widget _actionBar() => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            FilledButton.icon(
+              onPressed: s.ready ? () => _deviceDialog() : null,
+              icon: const Icon(Icons.add),
+              label: const Text('Add device'),
+            ),
+            OutlinedButton.icon(
+              onPressed: s.ready ? s.mirrorAll : null,
+              icon: const Icon(Icons.grid_view),
+              label: const Text('Mirror all'),
+            ),
+            OutlinedButton.icon(
+              onPressed: s.ready ? () => s.connectAll() : null,
+              icon: const Icon(Icons.wifi),
+              label: const Text('Connect all'),
+            ),
+            OutlinedButton.icon(
+              onPressed: s.ready ? _pairDialog : null,
+              icon: const Icon(Icons.qr_code_2),
+              label: const Text('Pair (Android 11+)'),
+            ),
+          ],
+        ),
       );
 
   Widget _optionsBar() => Padding(
@@ -116,6 +152,7 @@ class _HomePageState extends State<HomePage> {
             _chip('Screen off', s.opts.screenOff, (v) => s.opts.screenOff = v),
             _chip('No audio', s.opts.noAudio, (v) => s.opts.noAudio = v),
             _chip('Always on top', s.opts.alwaysOnTop, (v) => s.opts.alwaysOnTop = v),
+            _chip('Record', s.opts.record, (v) => s.opts.record = v),
             const SizedBox(width: 8),
             const Text('Max size:'),
             DropdownButton<int>(
@@ -132,7 +169,7 @@ class _HomePageState extends State<HomePage> {
                 setState(() {});
               },
             ),
-            const Text('(applies to the next mirror you start)',
+            const Text('(options apply to the next mirror you start)',
                 style: TextStyle(fontSize: 12, color: Colors.grey)),
           ],
         ),
@@ -151,9 +188,11 @@ class _HomePageState extends State<HomePage> {
         padding: EdgeInsets.all(32),
         child: Text(
           'No devices yet.\n\n'
-          'â€¢ Easiest: plug a phone in with USB once (USB debugging on) and press "Make wireless".\n'
-          'â€¢ Android 11+: Developer options > Wireless debugging > use "Pair (Android 11+)" above.\n'
-          'â€¢ Or press "Add device" and type the phone\'s IP address.',
+          '- Easiest: plug a phone in with USB once (USB debugging on) and press "Make wireless".\n'
+          '- Android 11+: Developer options > Wireless debugging > use "Pair (Android 11+)" above.\n'
+          '- Or press "Add device" and type the phone\'s IP address.\n\n'
+          'In a mirror window: Ctrl+C / Ctrl+V share clipboard text with the phone, '
+          'and dropping a file on the window copies it to the phone (an APK installs).',
           style: TextStyle(height: 1.5),
         ),
       );
@@ -181,6 +220,17 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  Widget _shotButton(String serial, String title, bool enabled) {
+    final working = s.busy.contains('shot-$serial');
+    return IconButton(
+      tooltip: 'Screenshot',
+      onPressed: enabled && !working ? () => s.screenshot(serial, title) : null,
+      icon: working
+          ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+          : const Icon(Icons.photo_camera_outlined),
+    );
+  }
+
   Widget _deviceCard(Device d) {
     final online = s.isOnline(d);
     final mirroring = s.isMirroring(d.id);
@@ -203,7 +253,8 @@ class _HomePageState extends State<HomePage> {
               ),
             ),
             _statusChip(s.stateOf(d), mirroring),
-            const SizedBox(width: 12),
+            const SizedBox(width: 8),
+            _shotButton(d.address, d.name, online),
             if (busy)
               const SizedBox(
                   width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2))
@@ -250,7 +301,8 @@ class _HomePageState extends State<HomePage> {
                   style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
             ),
             _statusChip(u.state, mirroring),
-            const SizedBox(width: 12),
+            const SizedBox(width: 8),
+            _shotButton(u.serial, 'USB ${u.serial}', ok),
             if (busy)
               const SizedBox(
                   width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2))
@@ -358,14 +410,12 @@ class _HomePageState extends State<HomePage> {
                 'Phone: Developer options > Wireless debugging. Tap "Pair device with pairing code" '
                 'for the first two fields; the IP & port on the main Wireless debugging screen go in the last one.'),
             const SizedBox(height: 8),
-            TextField(
-                controller: name, decoration: const InputDecoration(labelText: 'Name')),
+            TextField(controller: name, decoration: const InputDecoration(labelText: 'Name')),
             TextField(
                 controller: pairAddr,
                 decoration: const InputDecoration(labelText: 'Pairing IP:port')),
             TextField(
-                controller: code,
-                decoration: const InputDecoration(labelText: 'Pairing code')),
+                controller: code, decoration: const InputDecoration(labelText: 'Pairing code')),
             TextField(
                 controller: connAddr,
                 decoration: const InputDecoration(labelText: 'Connect IP:port (main screen)')),

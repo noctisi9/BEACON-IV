@@ -34,6 +34,19 @@ class AppState extends ChangeNotifier {
     return File('$base${_sep}scrcpy$_sep' 'devices.json');
   }
 
+  static String _userDir(String sub) {
+    final home = Platform.environment['USERPROFILE'] ?? Directory.current.path;
+    return '$home$_sep$sub${_sep}Beacon IV';
+  }
+
+  static String _safe(String s) => s.replaceAll(RegExp(r'[^A-Za-z0-9 _.-]'), '_');
+
+  static String _stamp() {
+    final n = DateTime.now();
+    String two(int v) => v.toString().padLeft(2, '0');
+    return '${n.year}${two(n.month)}${two(n.day)}-${two(n.hour)}${two(n.minute)}${two(n.second)}';
+  }
+
   // ---------- lifecycle ----------
 
   Future<void> init() async {
@@ -183,19 +196,41 @@ class AppState extends ChangeNotifier {
     await _launch(d.id, d.address, d.name);
   }
 
+  /// Connects (if needed) and mirrors every saved device that is not already mirrored.
+  Future<void> mirrorAll() async {
+    if (devices.isEmpty) {
+      toast?.call('No saved devices yet.');
+      return;
+    }
+    for (final d in devices) {
+      await mirror(d);
+    }
+  }
+
   Future<void> mirrorUsb(UsbDevice u) => _launch(u.serial, u.serial, 'USB ${u.serial}');
 
   Future<void> _launch(String key, String serial, String title) async {
+    String? recordPath;
+    if (opts.record) {
+      final dir = Directory(_userDir('Videos'));
+      try {
+        await dir.create(recursive: true);
+        recordPath = '${dir.path}$_sep${_safe(title)}-${_stamp()}.mkv';
+      } catch (_) {}
+    }
     try {
       await scrcpy.start(
         key: key,
         serial: serial,
         title: title,
         o: opts,
+        recordPath: recordPath,
         onExit: (code, err) {
           notifyListeners();
           if (code != 0) {
             toast?.call('$title closed: ${err.isEmpty ? 'exit code $code' : err}');
+          } else if (recordPath != null) {
+            toast?.call('Recording saved: $recordPath');
           }
         },
       );
@@ -207,6 +242,25 @@ class AppState extends ChangeNotifier {
 
   void stopMirror(String key) {
     scrcpy.stop(key);
+  }
+
+  Future<void> screenshot(String serial, String title) async {
+    await _withBusy('shot-$serial', () async {
+      final bytes = await adb.screencap(serial);
+      if (bytes == null) {
+        toast?.call('Screenshot failed. Is the phone online and unlocked?');
+        return;
+      }
+      final dir = Directory(_userDir('Pictures'));
+      try {
+        await dir.create(recursive: true);
+        final path = '${dir.path}$_sep${_safe(title)}-${_stamp()}.png';
+        await File(path).writeAsBytes(bytes);
+        toast?.call('Screenshot saved: $path');
+      } catch (e) {
+        toast?.call('Could not save screenshot: $e');
+      }
+    });
   }
 
   /// Android 11+: pair with code, then save + connect.

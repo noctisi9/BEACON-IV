@@ -1,10 +1,9 @@
-# scrcpy
+# Beacon IV
 
-Windows app to mirror and control several Android devices over Wi-Fi/hotspot using scrcpy 5.1.
+Windows app (plus Android phone app) for Wi-Fi device control.
 
-- Add as many devices as you want (IP address), connect/disconnect, mirror each in its own window
-- "Make wireless": plug in via USB once, one click switches the phone to Wi-Fi
-- Android 11+ wireless pairing with code
-- Builds on GitHub Actions and bundles the official scrcpy + adb
+- **Phones tab:** add as many Android devices as you like (IP address), connect/disconnect, mirror each in its own window (scrcpy 5.1), mirror all, screenshot, record.
+- **This PC tab:** share this PC's screen to the Beacon IV phone app, with touch control, over your Wi-Fi/hotspot.
+- Builds on GitHub Actions: download `beacon-iv-windows` and `beacon-iv-phone-apk` from the run's artifacts.
 
-Run: unzip `scrcpy-windows.zip` from the Actions artifact and start `scrcpy_hub.exe`.
+Windows: unzip and run `Beacon IV.exe`. If your phone can't reach the PC, run `Allow-Beacon-Firewall.bat` once as Administrator.

@@ -1,7 +1,7 @@
-name: scrcpy_hub
-description: Multi-device Wi-Fi manager and launcher for scrcpy (Windows).
+name: beacon_iv
+description: Beacon IV - multi-device Wi-Fi phone mirroring and PC sharing (Windows).
 publish_to: none
-version: 1.0.0+1
+version: 1.1.0+2
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -15,3 +15,5 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/icon_small.png
